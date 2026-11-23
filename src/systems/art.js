@@ -1,3 +1,4 @@
+import Phaser from 'phaser'
 // Load art per scene instead of all at once, so phones don't run out of memory.
 // Each scene's preload() calls loadArt(this, needs): it queues only the missing textures,
 // and once the scene is up, drops textures nothing on screen needs any more.
@@ -51,8 +52,13 @@ export function loadArt(scene, needs) {
     scene.load.on('progress', onProgress)
     scene.load.once('complete', () => { scene.load.off('progress', onProgress); bar.destroy(); label.destroy() })
   }
-  // once this scene is drawn, free what nothing here uses
+  wants.set(scene, want)
+  // once this scene is drawn, free what no running scene uses (another scene may still be on screen or loading)
   scene.events.once('create', () => scene.time.delayedCall(0, () => {
-    Object.keys(manifest).forEach((id) => { if (!want.has(id) && scene.textures.exists(id)) scene.textures.remove(id) })
+    if (!scene.sys.isActive()) return
+    const keep = new Set()
+    wants.forEach((w, sc) => { const st = sc.sys.settings.status; if (st >= Phaser.Scenes.START && st <= Phaser.Scenes.RUNNING) w.forEach((id) => keep.add(id)) })
+    Object.keys(manifest).forEach((id) => { if (!keep.has(id) && scene.textures.exists(id)) scene.textures.remove(id) })
   }))
 }
+const wants = new Map() // scene -> the art it asked for
