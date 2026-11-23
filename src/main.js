@@ -34,7 +34,7 @@ window.__minimax = {
   // warp('Street', { level: 'w2', checkpoint: 2 })  checkpoints: 0 start, 1 second wave, 2 elite standoff, 3 wave before the boss, 4 boss
   warp(name, data = {}) {
     // stop every scene that is running, paused or still loading, so a late-loading one can't take over
-    ;[...SCENES, 'Pause'].forEach((s) => { const st = game.scene.getScene(s).sys.settings.status; if (st > Phaser.Scenes.PENDING && st < Phaser.Scenes.SHUTDOWN) game.scene.stop(s) })
+    ;[...new Set(['Boot', ...SCENES, 'Pause'])].forEach((s) => { const sc = game.scene.getScene(s); const st = sc ? sc.sys.settings.status : -1; if (st > Phaser.Scenes.PENDING && st < Phaser.Scenes.SHUTDOWN) game.scene.stop(s) })
     game.scene.start(name, data)
   },
   active() { return SCENES.filter((s) => game.scene.isActive(s)) },

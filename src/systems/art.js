@@ -57,7 +57,7 @@ export function loadArt(scene, needs) {
   scene.events.once('create', () => scene.time.delayedCall(0, () => {
     if (!scene.sys.isActive()) return
     const keep = new Set()
-    wants.forEach((w, sc) => { const st = sc.sys.settings.status; if (st >= Phaser.Scenes.START && st <= Phaser.Scenes.RUNNING) w.forEach((id) => keep.add(id)) })
+    wants.forEach((w, sc) => { const st = sc.sys.settings.status; if (st >= Phaser.Scenes.START && st < Phaser.Scenes.SHUTDOWN) w.forEach((id) => keep.add(id)) })
     Object.keys(manifest).forEach((id) => { if (!keep.has(id) && scene.textures.exists(id)) scene.textures.remove(id) })
   }))
 }
