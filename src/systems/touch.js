@@ -261,6 +261,8 @@ export function installTapToPlay(game) {
   const go = (e) => {
     e.preventDefault()
     gate.remove()
+    window.__gateAt = performance.now() // the Title ignores this same tap
+
     if (canFullscreen() && !fsEl()) toggleFullscreen()
     try { const ctx = game.sound.context; if (ctx && ctx.state !== 'running') ctx.resume() } catch { /* no web audio */ }
   }
