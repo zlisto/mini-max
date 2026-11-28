@@ -68,6 +68,15 @@ const SOUNDS = {
     noise(a, { type: 'lowpass', f0: 2400, f1: 300, dur: 0.16, vol: 0.5 })
     noise(a, { type: 'highpass', f0: 2500, dur: 0.04, vol: 0.3 })
   },
+  // a crunchy combo hit: body thump, a cracking snap and a short gritty crackle; level 1 to 3 gets heavier (3 is the finisher)
+  crunch: (a, level = 1) => {
+    const L = Math.max(1, Math.min(3, level))
+    tone(a, { f0: vary(130 - L * 12), f1: 40, dur: 0.1 + L * 0.05, vol: 0.6 + L * 0.12 })
+    noise(a, { type: 'bandpass', f0: vary(1500), f1: 420, q: 1.6, dur: 0.06 + L * 0.03, vol: 0.45 + L * 0.08 })
+    noise(a, { type: 'highpass', f0: 3800, dur: 0.025, vol: 0.32 })
+    for (let i = 0; i < 2 + L; i++) noise(a, { type: 'bandpass', f0: vary(2600, 0.3), q: 3, dur: 0.012, vol: 0.28, attack: 0.002, delay: 0.012 + i * (0.011 + Math.random() * 0.008) })
+    if (L === 3) noise(a, { type: 'lowpass', f0: 1800, f1: 200, dur: 0.22, vol: 0.4, delay: 0.02 })
+  },
   hurt: (a) => {
     tone(a, { type: 'triangle', f0: vary(260), f1: 90, dur: 0.16, vol: 0.45 })
     noise(a, { type: 'bandpass', f0: 900, q: 0.8, dur: 0.1, vol: 0.4 })

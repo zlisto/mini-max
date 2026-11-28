@@ -1,2 +1,10 @@
 node_modules
 dist
+
+# raw karaoke files: only the renamed tracks in music/tour ship
+public/music/blackpink_*.mp3
+public/music/HIGH NOTE.mp3
+public/music/Level_02.mp3
+docs/music/blackpink_*.mp3
+docs/music/HIGH NOTE.mp3
+docs/music/Level_02.mp3

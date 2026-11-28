@@ -118,7 +118,7 @@ export function installTouch(game) {
   const kick = button('act kick', 'KICK', () => tapKey('KeyK'))
   const thr = button('act throw', 'THROW', () => tapKey('KeyL'))
   const blitz = button('blitz', 'BLITZ', () => {
-    const s = scene(); if (!s || !s.lisa || s.blitzCd > 0) return
+    const s = scene(); if (!s || !s.lisa || !(s.canBlitz ? s.canBlitz() : s.blitzCd <= 0)) return
     const dir = s.lisa.facing < 0 ? 'ArrowLeft' : 'ArrowRight'
     const was = held.has(dir)
     if (was) { send('keyup', dir); held.delete(dir) }
@@ -177,7 +177,7 @@ export function installTouch(game) {
       show(full, canFullscreen())
       paintFull(full)
     }
-    if (brawl && s) { blitz.classList.toggle('off', s.blitzCd > 0); blitz.style.setProperty('--p', `${Math.round(100 * (1 - (s.blitzCd || 0) / (s.blitzMax || 3.5)))}%`) }
+    if (brawl && s) { blitz.classList.toggle('off', !(s.canBlitz ? s.canBlitz() : s.blitzCd <= 0)); blitz.style.setProperty('--p', `${Math.round(100 * (1 - (s.blitzCd || 0) / (s.blitzMax || 3.5)))}%`) }
     requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)

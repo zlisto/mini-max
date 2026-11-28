@@ -107,6 +107,7 @@ export default class Street extends Phaser.Scene {
     this.blitzCd = 0
     this.tap = null
     this.shots = []
+    this.buildCombo()
     // forward, forward, punch: the blitz. Two taps of the same direction inside 0.3 s arm it for 0.4 s
     this.input.keyboard.on('keydown', (ev) => {
       if (ev.repeat) return
@@ -265,6 +266,94 @@ export default class Street extends Phaser.Scene {
     this.caption.setLeft(Math.max(560, right * want + 8))
   }
 
+  // ---------------------------------------------------------------- combo counter
+  // Every hit that lands within COMBO_GAP of the last adds one. The number pops, a copy flies off the screen,
+  // and the fire behind it gets hotter: yellow, orange, red, then blue-white from 20 hits.
+  buildCombo() {
+    this.hits = 0; this.hitGap = 0; this.heat = -1
+    if (!this.textures.exists('flamep')) {
+      const g = this.make.graphics({ x: 0, y: 0 }, false)
+      for (let r = 16; r > 0; r--) { g.fillStyle(0xffffff, 0.06 + (16 - r) * 0.012); g.fillCircle(16, 16, r) }
+      g.generateTexture('flamep', 32, 32); g.destroy()
+    }
+    const d = 5050, x = 1150, y = 132
+    this.comboBox = this.add.container(x, y).setScrollFactor(0).setDepth(d).setVisible(false)
+    this.comboFire = null
+    this.comboNum = this.add.text(0, 0, '0', { fontFamily: 'Bangers', fontSize: '92px', color: '#ffd166', stroke: '#1a0b2e', strokeThickness: 10 }).setOrigin(0.5)
+    this.comboLab = this.add.text(0, 56, 'HITS', { fontFamily: 'Bangers', fontSize: '30px', color: '#ffffff', stroke: '#1a0b2e', strokeThickness: 6 }).setOrigin(0.5)
+    this.comboBox.add([this.comboNum, this.comboLab])
+    this.comboNum.setScrollFactor(0); this.comboLab.setScrollFactor(0)
+    this.comboFading = false
+  }
+
+  // punch, punch, punch landed, then the blitz within 0.7 s: the combo blitz (needs half a meter)
+  canComboBlitz() { const L = this.lisa; return L.chain === 'PPP' && L.chainHit && this.elapsed - L.lastStrikeEnd < 0.7 }
+  canBlitz() { return this.blitzCd <= 0 || (this.canComboBlitz() && this.blitzCd <= BLITZ_CD / 2) }
+
+  comboHeat() { const n = this.hits; return n >= 20 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0 }
+
+  setComboFire(tier) {
+    if (this.heat === tier) return
+    this.heat = tier
+    if (this.comboFire) this.comboFire.destroy()
+    const COLORS = [[0xffffff, 0xffe27a, 0xff9f1a, 0x7a2200], [0xffffff, 0xffc04d, 0xff5a1a, 0x6a0a00], [0xffffff, 0xff9a5c, 0xff2a3a, 0x50003a], [0xffffff, 0xbfeaff, 0x4aa8ff, 0x2a1a8a]]
+    const size = [0.9, 1.15, 1.4, 1.65][tier]
+    this.comboFire = this.add.particles(0, 26, 'flamep', {
+      x: { min: -46 - tier * 8, max: 46 + tier * 8 }, speedY: { min: -150 - tier * 60, max: -70 - tier * 30 }, speedX: { min: -25, max: 25 },
+      scale: { start: size, end: 0.1 }, alpha: { start: 0.85, end: 0 }, lifespan: { min: 320, max: 520 + tier * 90 },
+      frequency: [34, 24, 16, 11][tier], quantity: [1, 2, 2, 3][tier], blendMode: 'ADD', color: COLORS[tier], colorEase: 'Quad.out',
+    })
+    this.comboFire.setScrollFactor(0)
+    this.comboBox.addAt(this.comboFire, 0)
+    this.comboNum.setColor(['#ffd166', '#ffa94d', '#ff4d5e', '#cfefff'][tier])
+  }
+
+  comboHit() {
+    if (!this.comboBox) return
+    this.hits = this.hitGap > 0 ? this.hits + 1 : 1
+    this.hitGap = 2.0
+    if (this.hits < 2) return
+    if (this.comboFading) { this.tweens.killTweensOf(this.comboBox); this.comboFading = false; this.comboLab.setText('HITS') }
+    this.comboBox.setAlpha(1)
+    this.setComboFire(this.comboHeat())
+    this.comboNum.setText(String(this.hits))
+    // the number punches out, and a copy of it flies off the screen
+    this.tweens.killTweensOf(this.comboNum)
+    this.comboNum.setScale(1.7)
+    this.tweens.add({ targets: this.comboNum, scale: 1, duration: 200, ease: 'Back.out' })
+    const ghost = this.add.text(this.comboBox.x, this.comboBox.y, String(this.hits), { fontFamily: 'Bangers', fontSize: '92px', color: this.comboNum.style.color, stroke: '#1a0b2e', strokeThickness: 10 })
+      .setOrigin(0.5).setScrollFactor(0).setDepth(5049).setAlpha(0.8)
+    this.tweens.add({ targets: ghost, scale: 3.2 + this.comboHeat() * 0.4, alpha: 0, x: ghost.x + Phaser.Math.Between(40, 160), y: ghost.y - Phaser.Math.Between(60, 140), angle: Phaser.Math.Between(-14, 14), duration: 420, ease: 'Cubic.out', onComplete: () => ghost.destroy() })
+    if (this.hits % 10 === 0) { this.floatText(this.comboBox.x - 110, this.comboBox.y + 175, `${this.hits} HIT COMBO!`, this.comboNum.style.color, 5060, 300).setScrollFactor(0); this.cam.shake(120, 0.004) }
+  }
+
+  breakCombo() {
+    if (!this.comboBox || this.hits < 2) { this.hits = 0; this.hitGap = 0; return }
+    const n = this.hits
+    this.hits = 0; this.hitGap = 0
+    this.comboLab.setText(`${n} HITS!`)
+    this.comboFading = true
+    this.tweens.killTweensOf(this.comboBox)
+    this.tweens.add({ targets: this.comboBox, alpha: 0, delay: 650, duration: 350, onComplete: () => {
+      this.comboFading = false; this.comboBox.setAlpha(1); this.comboLab.setText('HITS'); this.heat = -1
+      if (this.comboFire) { this.comboFire.destroy(); this.comboFire = null }
+    } })
+  }
+
+  updateCombo(dt) {
+    if (!this.comboBox) return
+    const brawl = this.mode === 'brawl'
+    if (brawl && this.hitGap > 0) { this.hitGap -= dt; if (this.hitGap <= 0) this.breakCombo() }
+    // shown while a combo runs or its total fades out, and only in the brawl (cards and talk hide it)
+    this.comboBox.setVisible(brawl && (this.hits >= 2 || this.comboFading))
+    if (this.comboBox.visible) {
+      // the number flickers like it's burning; hotter combos shake more
+      const h = Math.max(0, this.heat)
+      this.comboNum.setAngle(Math.sin(this.elapsed * 30) * (1 + h))
+      this.comboBox.setY(132 + (h >= 2 ? Math.sin(this.elapsed * 47) * h : 0))
+    }
+  }
+
   // ---------------------------------------------------------------- fx
   floatText(x, y, s, color = '#fff', depth = 4100, hold = 0) {
     const t = this.add.text(x, y, s, { fontFamily: 'Bangers', fontSize: '40px', color, stroke: '#000', strokeThickness: 6 }).setOrigin(0.5).setDepth(depth)
@@ -342,10 +431,12 @@ export default class Street extends Phaser.Scene {
     return dx > 0 && dx < reach && Math.abs(b.y - a.y) < DEPTH_TOL
   }
 
-  hurtEnemy(e, dmg, knock = 30, down = false) {
+  hurtEnemy(e, dmg, knock = 30, down = false, byLisa = true) {
     e.hp -= dmg
     if (e.moveTag) e.moveTag.setText('')
-    sfx(this, dmg >= 2 ? 'hitHeavy' : 'hit')
+    // the crunch gets heavier through a combo: jab, cross, then the finisher
+    const L = this.lisa, striking = L.st === 'punch' || L.st === 'kick'
+    if (byLisa) { sfx(this, 'crunch', down || dmg >= 3 ? 3 : striking ? Math.max(1, Math.min(3, L.combo || 1)) : dmg >= 2 ? 2 : 1); this.comboHit() } else sfx(this, 'thud')
     e.flash()
     e.tint(null)
     this.floatText(e.x, e.y - 260, `-${dmg}`, '#ffd166')
@@ -370,6 +461,7 @@ export default class Street extends Phaser.Scene {
       return
     }
     L.hp -= dmg
+    this.breakCombo(); L.chain = ''; L.chainHit = false
     sfx(this, down ? 'hitHeavy' : 'hurt')
     L.flash()
     this.floatText(L.x, L.y - 250, `-${dmg}`, '#ff6b7a')
@@ -419,12 +511,17 @@ export default class Street extends Phaser.Scene {
       }
       this.checkPickups()
       if (this.L.windOrbs) for (const pk of this.pickups) if (pk.type === 'payoff') { const g = Math.max(2, 6 - Math.floor((this.elapsed - pk.born) / 3)); pk.img.setDisplaySize(36 + g * 6, 36 + g * 6) }
-      const blitzReady = pPunch && this.tap && this.tap.armed != null && this.elapsed - this.tap.armed < 0.4 && this.tap.dir === L.facing && this.blitzCd <= 0
+      // punch, punch, punch, then the blitz: the combo blitz, a bigger High Note that only needs a half-charged meter
+      const comboBlitz = this.canComboBlitz()
+      const blitzOk = this.blitzCd <= 0 || (comboBlitz && this.blitzCd <= BLITZ_CD / 2)
+      const blitzReady = pPunch && this.tap && this.tap.armed != null && this.elapsed - this.tap.armed < 0.4 && this.tap.dir === L.facing && blitzOk
       const dashReady = !pPunch && this.tap && this.tap.armed != null && !this.tap.dashed && this.tap.gap < (window.__touch ? 0.3 : 0.22) && this.elapsed - this.tap.armed < (window.__touch ? 0.2 : 0.15)
-      if (blitzReady) { this.tap = null; this.blitz() } else if (dashReady) { this.tap.dashed = true; this.dash(this.tap.dir) } else if (pPunch || pKick) {
+      if (blitzReady) { this.tap = null; L.chain = ''; this.blitz(comboBlitz) } else if (dashReady) { this.tap.dashed = true; this.dash(this.tap.dir) } else if (pPunch || pKick) {
         L.combo = this.elapsed - L.lastStrikeEnd < 0.35 ? (L.combo % 3) + 1 : 1
+        // the string so far: PPP is jab, cross, hook; PPK is jab, cross, roundhouse; KKK is kick, kick, roundhouse
+        L.chain = (L.combo === 1 ? '' : L.chain || '') + (pPunch ? 'P' : 'K'); L.chainHit = false
         this.act(pPunch ? 'punch' : 'kick')
-      } else if (pThrow) { L.combo = 0; this.act('throw') }
+      } else if (pThrow) { L.combo = 0; L.chain = ''; this.act('throw') }
     } else if (L.st === 'punch') {
       if (!L.hitDone && L.t > 0.08) { L.hitDone = true; this.lisaHit('punch') }
       if (L.st === 'punch' && L.t > 0.26) { L.lastStrikeEnd = this.elapsed; this.toFree() }
@@ -439,8 +536,9 @@ export default class Street extends Phaser.Scene {
       const minX = this.locked != null ? this.locked + 90 : 40, maxX = this.locked != null ? this.locked + 1190 : this.W - 60
       L.x = Phaser.Math.Clamp(L.x + L.dashDir * 2000 * Math.max(0.15, 1 - L.t / DASH_T) * dt, minX, maxX)
       if (L.t - (L.ghostT || 0) > 0.045) { L.ghostT = L.t; this.dashGhost() }
-      const blitzNow = pPunch && this.tap && this.tap.armed != null && this.elapsed - this.tap.armed < 0.4 && this.tap.dir === L.facing && this.blitzCd <= 0
-      if (blitzNow) { this.tap = null; this.blitz() }
+      const comboBlitz = this.canComboBlitz()
+      const blitzNow = pPunch && this.tap && this.tap.armed != null && this.elapsed - this.tap.armed < 0.4 && this.tap.dir === L.facing && (this.blitzCd <= 0 || (comboBlitz && this.blitzCd <= BLITZ_CD / 2))
+      if (blitzNow) { this.tap = null; L.chain = ''; this.blitz(comboBlitz) }
       else if (L.t > DASH_T) this.toFree()
     } else if (L.st === 'blitz') {
       if (L.t > 0.45) this.toFree()
@@ -480,7 +578,7 @@ export default class Street extends Phaser.Scene {
   }
 
   // The blitz (forward, forward, punch): a dash and a High Note, a blast of sound that knocks down everyone in its lane †
-  blitz() {
+  blitz(big = false) {
     const L = this.lisa
     L.st = 'blitz'; L.t = 0; L.hitDone = true
     L.invuln = Math.max(L.invuln, 0.35)
@@ -488,7 +586,8 @@ export default class Street extends Phaser.Scene {
     this.blitzCd = BLITZ_CD
     // Lisa calls the move
     if (this.cache.audio.exists('voice_highnote')) this.sound.play('voice_highnote', { volume: 0.4 })
-    this.floatText(L.x + 40 * L.facing, L.y - 320, 'HIGH NOTE!', '#ff5fa2', 4100, 400)
+    this.floatText(L.x + 40 * L.facing, L.y - 320, big ? '1-2-3 HIGH NOTE!' : 'HIGH NOTE!', big ? '#ffd166' : '#ff5fa2', 4100, 400)
+    if (big) this.cam.shake(140, 0.006)
     const lo = this.locked != null ? this.locked + 90 : 40, hi = this.locked != null ? this.locked + 1190 : this.W - 60
     this.tweens.add({ targets: L, x: Phaser.Math.Clamp(L.x + 90 * L.facing, lo, hi), duration: 120, ease: 'Cubic.out' })
     sfx(this, 'whooshBig')
@@ -500,9 +599,10 @@ export default class Street extends Phaser.Scene {
       const note = this.add.text(x, y - 177, '♪', { fontFamily: 'Nunito', fontStyle: '800', fontSize: '38px', color: '#2a0f4a' }).setOrigin(0.5)
       const parts = [glow, ring, core, note]
       parts.forEach((o) => o.setDepth(y + 2))
-      this.tweens.add({ targets: glow, scale: 1.25, duration: 120, yoyo: true, repeat: -1 })
-      this.shots.push({ x, y, dir, dist: 0, parts, hit: new Set(), trail: 0 })
-      this.floatText(L.x, L.y - 300, 'HIGH NOTE!', '#ff5fa2', 4100, 200)
+      if (big) { parts.forEach((o) => o.setScale(1.5)); ring.setFillStyle(0xffd166, 0.9).setStrokeStyle(6, 0xff5fa2) }
+      this.tweens.add({ targets: glow, scale: big ? 1.9 : 1.25, duration: 120, yoyo: true, repeat: -1 })
+      this.shots.push({ x, y, dir, dist: 0, parts, hit: new Set(), trail: 0, big })
+      if (!big) this.floatText(L.x, L.y - 300, 'HIGH NOTE!', '#ff5fa2', 4100, 200)
       sfx(this, 'sting')
     })
   }
@@ -520,11 +620,11 @@ export default class Street extends Phaser.Scene {
         this.tweens.add({ targets: st, alpha: 0, scale: 0.2, y: st.y + Phaser.Math.Between(-20, 20), duration: 300, onComplete: () => st.destroy() })
       }
       for (const e of this.alive()) {
-        if (sh.hit.has(e) || e.st === 'down' || e.st === 'held' || Math.abs(e.y - sh.y) > DEPTH_TOL + 14 || Math.abs(e.x - sh.x) > 60) continue
+        if (sh.hit.has(e) || (e.st === 'down' && !(sh.big && e.hp > 0)) || e.st === 'held' || Math.abs(e.y - sh.y) > DEPTH_TOL + 14 || Math.abs(e.x - sh.x) > 60) continue
         sh.hit.add(e)
         if (e.st === 'bluff') { if (e.shout) { e.shout.destroy(); e.shout = null } if (e.tag) e.tag.setText('BLUFFER').setColor('#ff8a8a') }
         const f = this.lisa.facing; this.lisa.facing = sh.dir
-        this.hurtEnemy(e, e.kind === 'boss' ? 1 : 2, 110, true)
+        this.hurtEnemy(e, (e.kind === 'boss' ? 1 : 2) + (sh.big ? 1 : 0), sh.big ? 150 : 110, true)
         this.lisa.facing = f
         this.spark(e.x, e.y - 170, 0xff5fa2)
         this.cam.shake(90, 0.004)
@@ -641,7 +741,12 @@ export default class Street extends Phaser.Scene {
           const strong = move === 'kick' || L.combo === 3
           const finisher = L.combo === 3
           this.hurtEnemy(e, strong ? 2 : 1, finisher ? 80 : move === 'kick' ? 32 : 25, finisher) // the third hit of a combo knocks down
-          if (finisher && !L.finisherShown) { L.finisherShown = true; this.floatText(e.x, e.y - 330, move === 'kick' ? 'ROUNDHOUSE!' : 'HOOK!', '#ffd166', 4100, 200) }
+          if (finisher && !L.finisherShown) {
+            L.finisherShown = true; L.chainHit = true
+            const name = { PPP: '1-2-HOOK!', PPK: '1-2-ROUNDHOUSE!', KKK: 'ROUNDHOUSE!' }[L.chain] || (move === 'kick' ? 'ROUNDHOUSE!' : 'HOOK!')
+            this.floatText(e.x, e.y - 330, name, '#ffd166', 4100, 200)
+            if (L.chain === 'PPP' && this.blitzCd <= BLITZ_CD / 2) this.floatText(e.x, e.y - 380, window.__touch ? 'BLITZ NOW!' : '▶▶J NOW!', '#ff5fa2', 4100, 150)
+          }
         }
       }
       hit = true
@@ -833,7 +938,7 @@ export default class Street extends Phaser.Scene {
           e.hp -= 1
           e.flash()
           this.floatText(e.x, e.y - 300, '-1 WIND', '#b9ffd6', 4100, 200)
-          if (e.hp <= 0) { if (e.tag) e.tag.setText('HOLDOUT').setColor('#7dffb0'); this.hurtEnemy(e, 0, 20, true); continue }
+          if (e.hp <= 0) { if (e.tag) e.tag.setText('HOLDOUT').setColor('#7dffb0'); this.hurtEnemy(e, 0, 20, true, false); continue }
         }
         if (e.t > 2.4) { e.st = 'free'; e.t = 0; e.stalled = true; e.wait = 0; if (e.tag) e.tag.setText('HOLDOUT').setColor('#7dffb0') }
         continue
@@ -1519,6 +1624,7 @@ export default class Street extends Phaser.Scene {
     this.elapsed += dt
     this.blitzCd = Math.max(0, this.blitzCd - dt)
     this.blitzMax = BLITZ_CD
+    this.updateCombo(dt)
     if (window.__touch && this.mode === 'standoff') this.fitCardForTouch()
     else if (window.__touch && this.caption.setLeft) this.caption.setLeft(560)
     this.dlg.update(dt)
