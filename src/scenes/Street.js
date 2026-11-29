@@ -433,6 +433,10 @@ export default class Street extends Phaser.Scene {
 
   hurtEnemy(e, dmg, knock = 30, down = false, byLisa = true) {
     e.hp -= dmg
+    // hits in a row on this enemy: a counter only knocks him down on the third, so a combo (or a blitz) can still land
+    e.hitChain = this.elapsed - (e.lastHurt ?? -9) < 1.2 ? (e.hitChain || 0) + 1 : 1
+    e.lastHurt = this.elapsed
+    if (down === 'counter') { down = e.hitChain >= 3; if (!down) knock = Math.min(knock, 40) } // a staggered foe stays in reach
     if (e.moveTag) e.moveTag.setText('')
     // the crunch gets heavier through a combo: jab, cross, then the finisher
     const L = this.lisa, striking = L.st === 'punch' || L.st === 'kick'
@@ -443,6 +447,7 @@ export default class Street extends Phaser.Scene {
     this.spark(e.x - 20 * this.lisa.facing, e.y - 170)
     e.x = Phaser.Math.Clamp(e.x + knock * this.lisa.facing, 20, this.W - 20)
     if (e.hp <= 0 || down) {
+      e.hitChain = 0 // once he's down, the count starts again when he gets up
       e.st = 'down'; e.t = 0; e.setPose('hurt')
       this.time.delayedCall(260, () => sfx(this, 'thud'))
       this.tweens.add({ targets: e.sprite, angle: -80 * this.lisa.facing, duration: 250 })
@@ -566,6 +571,7 @@ export default class Street extends Phaser.Scene {
   dash(dir) {
     const L = this.lisa
     L.st = 'dash'; L.t = 0; L.ghostT = 0; L.dashDir = dir
+    L.dashFrom = L.x; L.dashAt = this.elapsed // a blitz fired out of this dash reaches back to here
     L.face(dir); L.setPose(this.textures.exists(`${L.prefix}_dash`) ? 'dash' : 'walk')
     sfx(this, 'whoosh')
   }
@@ -580,6 +586,9 @@ export default class Street extends Phaser.Scene {
   // The blitz (forward, forward, punch): a dash and a High Note, a blast of sound that knocks down everyone in its lane †
   blitz(big = false) {
     const L = this.lisa
+    // where she stood (before the forward, forward dash, if it just ran): the High Note's hitbox starts here,
+    // so an enemy right in her face is hit even though the dash carried her past him
+    const x0 = this.elapsed - (L.dashAt ?? -9) < 0.5 && L.dashDir === L.facing ? L.dashFrom : L.x
     L.st = 'blitz'; L.t = 0; L.hitDone = true
     L.invuln = Math.max(L.invuln, 0.35)
     L.setPose('strike')
@@ -601,7 +610,7 @@ export default class Street extends Phaser.Scene {
       parts.forEach((o) => o.setDepth(y + 2))
       if (big) { parts.forEach((o) => o.setScale(1.5)); ring.setFillStyle(0xffd166, 0.9).setStrokeStyle(6, 0xff5fa2) }
       this.tweens.add({ targets: glow, scale: big ? 1.9 : 1.25, duration: 120, yoyo: true, repeat: -1 })
-      this.shots.push({ x, y, dir, dist: 0, parts, hit: new Set(), trail: 0, big })
+      this.shots.push({ x, y, dir, dist: 0, parts, hit: new Set(), trail: 0, big, prevX: x0 + 60 * dir }) // with the 60 px pad, the hitbox's back edge is exactly where she stood
       if (!big) this.floatText(L.x, L.y - 300, 'HIGH NOTE!', '#ff5fa2', 4100, 200)
       sfx(this, 'sting')
     })
@@ -620,7 +629,9 @@ export default class Street extends Phaser.Scene {
         this.tweens.add({ targets: st, alpha: 0, scale: 0.2, y: st.y + Phaser.Math.Between(-20, 20), duration: 300, onComplete: () => st.destroy() })
       }
       for (const e of this.alive()) {
-        if (sh.hit.has(e) || (e.st === 'down' && !(sh.big && e.hp > 0)) || e.st === 'held' || Math.abs(e.y - sh.y) > DEPTH_TOL + 14 || Math.abs(e.x - sh.x) > 60) continue
+        // swept hitbox: everything between where the note was last frame (or where Lisa stood, at launch) and where it is now
+        const lo = Math.min(sh.prevX, sh.x) - 60, hi = Math.max(sh.prevX, sh.x) + 60
+        if (sh.hit.has(e) || (e.st === 'down' && !(sh.big && e.hp > 0)) || e.st === 'held' || Math.abs(e.y - sh.y) > DEPTH_TOL + 14 || e.x < lo || e.x > hi) continue
         sh.hit.add(e)
         if (e.st === 'bluff') { if (e.shout) { e.shout.destroy(); e.shout = null } if (e.tag) e.tag.setText('BLUFFER').setColor('#ff8a8a') }
         const f = this.lisa.facing; this.lisa.facing = sh.dir
@@ -629,6 +640,7 @@ export default class Street extends Phaser.Scene {
         this.spark(e.x, e.y - 170, 0xff5fa2)
         this.cam.shake(90, 0.004)
       }
+      sh.prevX = sh.x
       const lo = (this.locked ?? this.cam.scrollX) - 40, hi = (this.locked ?? this.cam.scrollX) + 1320
       if (sh.dist > 900 || sh.x < lo || sh.x > hi) {
         this.shots.splice(this.shots.indexOf(sh), 1)
@@ -721,7 +733,7 @@ export default class Street extends Phaser.Scene {
         if (e.kind === 'fibber' && e.lied && !e.honest) { e.honest = true; this.floatText(e.x, e.y - 340, 'CAUGHT LYING!', '#e8c08a', 4100, 500); this.time.delayedCall(700, () => e.st !== 'dead' && this.floatText(e.x, e.y - 380, Phaser.Utils.Array.GetRandom(['FINE, NO MORE FIBS!', 'YOU SAW RIGHT THROUGH ME!', 'OKAY, OKAY, THE TRUTH!']), '#ffe9c4', 4100, 500)); if (e.tag) e.tag.setText('HONEST NOW').setColor('#7dffb0') }
         this.floatText(e.x, e.y - 300, 'COUNTER!', '#7dffb0')
         if (e.kind === 'fogger') this.time.delayedCall(500, () => e.st !== 'dead' && this.floatText(e.x, e.y - 360, Phaser.Utils.Array.GetRandom(["YOU DIDN'T EVEN SEE IT!", "HOW'D YOU KNOW?", 'THE FOG WAS SUPPOSED TO HIDE ME!']), '#d8e0f0', 4100, 500))
-        this.hurtEnemy(e, move === 'kick' ? 3 : 2, 90, true)
+        this.hurtEnemy(e, move === 'kick' ? 3 : 2, 90, 'counter') // extra damage; a knockdown only on his third hit in a row
       } else {
         // poise: the third hit in a row doesn't stagger him; he reads her move and winds up the one that beats it
         e.chain = this.elapsed - (e.lastHit ?? -9) < 0.9 ? (e.chain || 0) + 1 : 1
@@ -809,10 +821,11 @@ export default class Street extends Phaser.Scene {
     let x = this.locked + Phaser.Math.Between(300, 980)
     if (Math.abs(x - L.x) < 200) x = Phaser.Math.Clamp(L.x + (x < L.x ? -260 : 260), this.locked + 200, this.locked + 1080)
     const y = Phaser.Math.Between(LANE_TOP + 20, LANE_BOT - 10)
-    const glow = this.add.ellipse(x, y, 90, 22, 0xffffff, 0.35).setDepth(3000.5)
+    // a dark shadow on the ground (with a faint rim) marks exactly where the item sits; it shrinks as the item bobs up
+    const glow = this.add.ellipse(x, y, 84, 22, 0x05010a, 0.72).setStrokeStyle(2, 0xffffff, 0.35).setDepth(3000.5)
     const img = this.add.image(x, y - 50, POWER[type].key).setDisplaySize(72, 72).setDepth(3001)
     this.tweens.add({ targets: img, y: y - 64, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' })
-    this.tweens.add({ targets: glow, alpha: 0.12, duration: 600, yoyo: true, repeat: -1 })
+    this.tweens.add({ targets: glow, scaleX: 0.8, scaleY: 0.8, alpha: 0.55, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' })
     this.pickups.push({ type, x, y, img, glow, born: this.elapsed })
   }
 
