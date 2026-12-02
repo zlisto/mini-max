@@ -1,12 +1,16 @@
 // Controller support (PS4/Xbox-style USB or Bluetooth pads). Like the touch layer, it presses the same keys a
 // keyboard would, so the game itself doesn't know the difference.
 //   left stick / d-pad: move (arrow keys); menus and cards step with them too
-//   Square: punch (J)   Triangle: kick (K)   Circle: throw (L)   Cross: talk / OK / spin (Space)
+//   Triangle: punch (J)   Square: kick (K)   Circle: throw (L)   Cross: talk / OK / spin (Space)
 //   R1 or R2: blitz (→→J)   L1 or L2: dash (→→)   Options: pause (Esc)   Share: music (M)   Touchpad/PS: outfit (O)
 import { send, tapKey, holdKey, dropKey } from './touch.js'
 
 // buttons in the browser's "standard" layout (PS4 names; Xbox A/B/X/Y sit in the same places)
-const BTN = { 0: 'Space', 1: 'KeyL', 2: 'KeyJ', 3: 'KeyK', 8: 'KeyM', 9: 'Escape', 16: 'KeyO', 17: 'KeyO' }
+const BTN = { 0: 'Space', 1: 'KeyL', 2: 'KeyK', 3: 'KeyJ', 8: 'KeyM', 9: 'Escape', 16: 'KeyO', 17: 'KeyO' }
+// pads the browser doesn't lay out itself: their raw button numbers → the standard ones above
+// (the cheap PS-style 'USB Joystick', vendor 0079 product 0006: 0 Triangle, 1 Circle, 2 Cross, 3 Square, 4 L1, 5 R1, 6 L2, 7 R2, 8 Select, 9 Start)
+const LAYOUTS = [{ test: /Vendor: 0079 Product: 0006|^0079-0006-/, map: { 0: 3, 1: 1, 2: 0, 3: 2 } }]
+const layoutFor = (p) => (p.mapping === 'standard' ? null : LAYOUTS.find((L) => L.test.test(p.id)) || null)
 const DASH = [4, 6], BLITZ = [5, 7]
 const DEAD = 0.45
 
@@ -72,12 +76,14 @@ export function installGamepad(game) {
       const ax = p.axes || []
       if (Math.abs(ax[0] || 0) > DEAD) x = Math.sign(ax[0])
       if (Math.abs(ax[1] || 0) > DEAD) y = Math.sign(ax[1])
-      p.buttons.forEach((b, i) => {
+      const lay = layoutFor(p)
+      p.buttons.forEach((b, raw) => {
         if (!b) return
-        const analog = i === 6 || i === 7
+        const i = lay && lay.map[raw] != null ? lay.map[raw] : raw
+        const analog = p.mapping === 'standard' && (i === 6 || i === 7)
         if (analog ? b.value > (prev[i] ? 0.3 : 0.6) : b.pressed || b.value > 0.5) down.add(i)
       })
-      if (p.mapping !== 'standard' && !warned) { warned = true; toast('Controller layout not recognised: buttons may be swapped') }
+      if (p.mapping !== 'standard' && !lay && !warned) { warned = true; toast('Controller layout not recognised: buttons may be swapped') }
       if (p.mapping !== 'standard') {
         const h = hat(ax[9])
         if (h) { x = h[0] || x; y = h[1] || y }
