@@ -52,14 +52,14 @@ export default class Pause extends Phaser.Scene {
     const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(Boolean)
     const rows = [
       ['Move', 'Arrows / WASD', 'Left stick / D-pad'],
-      ['Punch', 'J', 'Triangle'],
+      ['Punch', 'J', 'X (Cross)'],
       ['Kick', 'K', 'Square'],
       ['Throw', 'L', 'Circle'],
       ['Dash', '→ → or ← ← (tap twice)', 'L1 or L2'],
       ['Blitz (High Note)', 'Dash taps, then J', 'R1 or R2'],
       ['Talk · OK · Spin', 'Space / Enter', 'X (Cross)'],
-      ['Pause', 'Esc', 'Options / Start'],
-      ['Music on/off', 'M', 'Share / Select'],
+      ['Pause', 'Esc', 'Start'],
+      ['Music on/off', 'M', 'Select'],
     ]
     const X = [250, 600, 960], top = 170, gap = 42
     const style = (size, color) => ({ fontFamily: 'Nunito', fontStyle: '800', fontSize: `${size}px`, color })

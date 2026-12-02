@@ -1,12 +1,12 @@
 // Controller support (PS4/Xbox-style USB or Bluetooth pads). Like the touch layer, it presses the same keys a
 // keyboard would, so the game itself doesn't know the difference.
 //   left stick / d-pad: move (arrow keys); menus and cards step with them too
-//   Triangle: punch (J)   Square: kick (K)   Circle: throw (L)   Cross: talk / OK / spin (Space)
-//   R1 or R2: blitz (→→J)   L1 or L2: dash (→→)   Options: pause (Esc)   Share: music (M)   Touchpad/PS: outfit (O)
+//   Cross: punch (J) in a fight, talk / OK / spin (Space) everywhere else   Square: kick (K)   Circle: throw (L)   Triangle: nothing yet
+//   R1 or R2: blitz (→→J)   L1 or L2: dash (→→)   Start/Options: pause (Esc)   Select/Share: music (M)   Touchpad/PS: outfit (O)
 import { send, tapKey, holdKey, dropKey } from './touch.js'
 
 // buttons in the browser's "standard" layout (PS4 names; Xbox A/B/X/Y sit in the same places)
-const BTN = { 0: 'Space', 1: 'KeyL', 2: 'KeyK', 3: 'KeyJ', 8: 'KeyM', 9: 'Escape', 16: 'KeyO', 17: 'KeyO' }
+const BTN = { 1: 'KeyL', 2: 'KeyK', 8: 'KeyM', 9: 'Escape', 16: 'KeyO', 17: 'KeyO' }
 // pads the browser doesn't lay out itself: their raw button numbers → the standard ones above
 // (the cheap PS-style 'USB Joystick', vendor 0079 product 0006: 0 Triangle, 1 Circle, 2 Cross, 3 Square, 4 L1, 5 R1, 6 L2, 7 R2, 8 Select, 9 Start)
 const LAYOUTS = [{ test: /Vendor: 0079 Product: 0006|^0079-0006-/, map: { 0: 3, 1: 1, 2: 0, 3: 2 } }]
@@ -54,6 +54,18 @@ export function installGamepad(game) {
     tapKey(dir); tapKey(dir)
     if (punch) tapKey('KeyJ')
     if (was) { holdKey(dir); held.add(dir) }
+  }
+
+  // Cross is punch while Lisa is fighting (and on the fight cards she answers with a move), and talk/OK everywhere else
+  const cross = () => {
+    const mm = window.__minimax
+    if (mm && mm.active().includes('End')) return tapKey('Enter') // the world-cleared screen only listens for Enter
+    const s = scene()
+    const talking = s && s.dlg && s.dlg.active
+    // the prologue's two-way choice is answered with J (X) or L (Circle), like a punch or a throw
+    const choice = s && mm.active().includes('Prologue') && s.choosing
+    const fight = s && !game.scene.isActive('Pause') && (choice || s.mode === 'brawl' || (s.mode === 'standoff' && s.so && s.so.touchMoves))
+    tapKey(fight && !talking ? 'KeyJ' : 'Space')
   }
 
   window.addEventListener('gamepadconnected', () => toast('🎮 Controller connected'))
@@ -113,8 +125,7 @@ export function installGamepad(game) {
     // buttons fire once per press
     down.forEach((i) => {
       if (prev[i]) return
-      // the world-cleared screen only listens for Enter
-      if (i === 0 && window.__minimax && window.__minimax.active().includes('End')) tapKey('Enter')
+      if (i === 0) cross()
       else if (BTN[i]) { if (BTN[i] === 'Escape') { setHeld(new Set()); waitNeutral = true } tapKey(BTN[i]) }
       else if (DASH.includes(i)) doubleTap(false)
       else if (BLITZ.includes(i)) doubleTap(true)
