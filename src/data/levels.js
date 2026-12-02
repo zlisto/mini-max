@@ -132,20 +132,19 @@ export const LEVELS = {
     },
     boss: {
       prefix: 'lou', name: 'Lou', label: 'LUCKY LOU', who: 'lou', kind: 'mix', pronoun: 'he', standY: 530,
-      phases: [{ hp: 3, size: 2, view: 'lisa', read: 'none' }, { hp: 3, size: 2, view: 'enemy', read: 'none' }, { hp: 3, size: 3, view: 'lisa', read: 'after' }],
+      phases: [{ hp: 3, size: 2, view: 'lisa', read: 'live' }, { hp: 3, size: 2, view: 'enemy', read: 'live' }, { hp: 3, size: 3, view: 'lisa', read: 'live' }],
       phaseIntros: [
         [
-          { who: 'lou', text: "Place your bets, kid. My table doesn't do hints." },
-          { who: 'tempo', text: "There's no averages row this time, but the goal hasn't changed: find the split where both his answers pay you the same." },
-          { who: 'tempo', text: "For your average against an answer, multiply each move's slices by its points there, add it all up, then divide by 12." },
+          { who: 'lou', text: "Place your bets, kid. Let's see if Penny taught you anything." },
+          { who: 'tempo', text: "Same trick as Penny. Find the split where both his answers pay you the same, and the bottom row goes green." },
         ],
         [
           { who: 'lou', text: "Now we play the house card, kid, and it shows my winnings. Bets down." },
-          { who: 'tempo', text: 'His +2 is your −2. Make both his answers pay HIM the same, so reading your wheel gains him nothing.' },
+          { who: 'tempo', text: 'On his card, your loss is his gain. The bottom row shows HIS average now. Make it match, so reading your wheel gains him nothing.' },
         ],
         [
           { who: 'lou', text: 'Now you get all three moves and I get all three answers. Spin, little star.' },
-          { who: 'tempo', text: "You have three answers to balance now. After each spin I'll show that wheel's averages, so use them." },
+          { who: 'tempo', text: 'Three answers to balance now. Shift slices until all three averages match and go green.' },
         ],
       ],
       brawl: { who: 'lou', text: "Luck's run out on the cards, so I'll just have to deal with you myself." },
