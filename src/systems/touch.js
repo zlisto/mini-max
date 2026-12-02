@@ -8,13 +8,17 @@ import { isMuted } from './audio.js'
 const KC = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, KeyJ: 74, KeyK: 75, KeyL: 76, KeyO: 79, KeyM: 77, Escape: 27, Space: 32, Enter: 13 }
 const KEYNAME = { ArrowLeft: 'ArrowLeft', ArrowUp: 'ArrowUp', ArrowRight: 'ArrowRight', ArrowDown: 'ArrowDown', Escape: 'Escape', Space: ' ', Enter: 'Enter' }
 
-function send(type, code) {
+export function send(type, code) {
   const ev = new KeyboardEvent(type, { code, key: KEYNAME[code] || code.replace('Key', '').toLowerCase(), bubbles: true, cancelable: true })
   Object.defineProperty(ev, 'keyCode', { get: () => KC[code] })
   Object.defineProperty(ev, 'which', { get: () => KC[code] })
   window.dispatchEvent(ev)
 }
-const tapKey = (code) => { send('keydown', code); send('keyup', code) }
+export const tapKey = (code) => { send('keydown', code); send('keyup', code) }
+// held keys are counted across the touch and controller layers: a key goes up only when nobody holds it
+const holds = {}
+export function holdKey(code) { holds[code] = (holds[code] || 0) + 1; if (holds[code] === 1) send('keydown', code) }
+export function dropKey(code) { if (!holds[code]) return; holds[code]--; if (!holds[code]) send('keyup', code) }
 
 export function isTouchDevice() {
   return (navigator.maxTouchPoints > 0 || 'ontouchstart' in window) && window.matchMedia('(pointer: coarse)').matches
@@ -65,8 +69,8 @@ export function installTouch(game) {
   let usedStick = false
   const held = new Set()
   const setHeld = (want) => {
-    held.forEach((c) => { if (!want.has(c)) { send('keyup', c); held.delete(c) } })
-    want.forEach((c) => { if (!held.has(c)) { send('keydown', c); held.add(c) } })
+    held.forEach((c) => { if (!want.has(c)) { dropKey(c); held.delete(c) } })
+    want.forEach((c) => { if (!held.has(c)) { holdKey(c); held.add(c) } })
   }
   const release = () => { setHeld(new Set()); stick = null; base.style.display = 'none' }
   zone.addEventListener('touchstart', (e) => {

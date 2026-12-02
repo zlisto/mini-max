@@ -6,6 +6,7 @@ import Street from './scenes/Street.js'
 import End from './scenes/End.js'
 import Pause from './scenes/Pause.js'
 import Ending from './scenes/Ending.js'
+import { installGamepad } from './systems/gamepad.js'
 import { isTouchDevice, installTouch, installTapToPlay, patchTextForTouch, installFullscreenButton } from './systems/touch.js'
 
 // phones and tablets: key names in the text become button names
@@ -26,6 +27,8 @@ const game = new Phaser.Game({
 
 // phones and tablets get on-screen controls and a tap-to-play screen
 if (window.__touch) { installTouch(game); installTapToPlay(game) } else installFullscreenButton()
+// a USB or Bluetooth controller presses the same keys too
+installGamepad(game)
 
 // Dev hooks for playtests and critics.
 const SCENES = ['Title', 'Prologue', 'Street', 'End', 'Ending']

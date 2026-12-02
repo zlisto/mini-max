@@ -110,7 +110,7 @@ export default class Street extends Phaser.Scene {
     this.buildCombo()
     // forward, forward, punch: the blitz. Two taps of the same direction inside 0.3 s arm it for 0.4 s
     this.input.keyboard.on('keydown', (ev) => {
-      if (ev.repeat) return
+      if (ev.repeat || this.mode !== 'brawl') return
       const dir = ev.code === 'ArrowRight' || ev.code === 'KeyD' ? 1 : ev.code === 'ArrowLeft' || ev.code === 'KeyA' ? -1 : 0
       if (!dir) return
       if (this.tap && this.tap.dir === dir && this.elapsed - this.tap.t < 0.3) this.tap = { dir, t: this.elapsed, armed: this.elapsed, gap: this.elapsed - this.tap.t }
