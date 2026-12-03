@@ -2,7 +2,7 @@
 // keyboard would, so the game itself doesn't know the difference.
 //   left stick / d-pad: move (arrow keys); menus and cards step with them too
 //   Cross: punch (J) in a fight, talk / OK / spin (Space) everywhere else   Square: kick (K)   Circle: throw (L)   Triangle: nothing yet
-//   R1 or R2: blitz (→→J)   L1 or L2: dash (→→)   Start/Options: pause (Esc)   Select/Share: music (M)   Touchpad/PS: outfit (O)
+//   L1/R1: dash left/right (←← / →→)   L2/R2: blitz left/right (←←J / →→J)   Start/Options: pause (Esc)   Select/Share: music (M)   Touchpad/PS: outfit (O)
 import { send, tapKey, holdKey, dropKey } from './touch.js'
 
 // buttons in the browser's "standard" layout (PS4 names; Xbox A/B/X/Y sit in the same places)
@@ -11,7 +11,8 @@ const BTN = { 1: 'KeyL', 2: 'KeyK', 8: 'KeyM', 9: 'Escape', 16: 'KeyO', 17: 'Key
 // (the cheap PS-style 'USB Joystick', vendor 0079 product 0006: 0 Triangle, 1 Circle, 2 Cross, 3 Square, 4 L1, 5 R1, 6 L2, 7 R2, 8 Select, 9 Start)
 const LAYOUTS = [{ test: /Vendor: 0079 Product: 0006|^0079-0006-/, map: { 0: 3, 1: 1, 2: 0, 3: 2 } }]
 const layoutFor = (p) => (p.mapping === 'standard' ? null : LAYOUTS.find((L) => L.test.test(p.id)) || null)
-const DASH = [4, 6], BLITZ = [5, 7]
+// [button, direction]: L1/R1 dash left/right, L2/R2 blitz left/right
+const DASH = { 4: -1, 5: 1 }, BLITZ = { 6: -1, 7: 1 }
 const DEAD = 0.45
 
 function toast(text) {
@@ -35,6 +36,7 @@ export function installGamepad(game) {
   const held = new Set()
   const prev = {}
   const since = {}
+  const muted = new Set() // a direction let go for a blitz the other way stays up until the stick lets go of it
   let waitNeutral = false // after opening or closing pause, ignore the stick until it's let go
   let warned = false
   let active = false
@@ -43,12 +45,17 @@ export function installGamepad(game) {
     held.forEach((c) => { if (!want.has(c)) { dropKey(c); held.delete(c) } })
     want.forEach((c) => { if (!held.has(c)) { holdKey(c); held.add(c) } })
   }
-  // tap forward twice (a dash), optionally then punch (a blitz), around any direction already held
-  const doubleTap = (punch) => {
+  // tap a direction twice (a dash), optionally then punch (a blitz), around any direction already held
+  const doubleTap = (punch, side) => {
     const s = scene()
     if (!s || !s.lisa || s.mode !== 'brawl') return
     if (punch && !(s.canBlitz ? s.canBlitz() : s.blitzCd <= 0)) return
-    const dir = s.lisa.facing < 0 ? 'ArrowLeft' : 'ArrowRight'
+    // the blitz fires the way Lisa faces, so turn her first (only while she's free to act)
+    if (punch && s.lisa.facing !== side) { if (s.lisa.st !== 'free') return; s.lisa.face(side) }
+    const dir = side < 0 ? 'ArrowLeft' : 'ArrowRight'
+    // holding the other way would turn her straight back before the blitz fires
+    const back = side < 0 ? 'ArrowRight' : 'ArrowLeft'
+    if (punch && held.has(back)) { dropKey(back); held.delete(back); muted.add(back) }
     const was = held.has(dir)
     if (was) { dropKey(dir); held.delete(dir) }
     tapKey(dir); tapKey(dir)
@@ -108,6 +115,7 @@ export function installGamepad(game) {
     const want = new Set()
     if (x < 0) want.add('ArrowLeft'); if (x > 0) want.add('ArrowRight')
     if (y < 0) want.add('ArrowUp'); if (y > 0) want.add('ArrowDown')
+    muted.forEach((c) => { if (want.has(c)) want.delete(c); else muted.delete(c) })
     setHeld(want)
     // outside a fight, a held direction repeats (menus, the slice wheel), like a key held on a keyboard
     const s = scene()
@@ -127,8 +135,8 @@ export function installGamepad(game) {
       if (prev[i]) return
       if (i === 0) cross()
       else if (BTN[i]) { if (BTN[i] === 'Escape') { setHeld(new Set()); waitNeutral = true } tapKey(BTN[i]) }
-      else if (DASH.includes(i)) doubleTap(false)
-      else if (BLITZ.includes(i)) doubleTap(true)
+      else if (DASH[i]) doubleTap(false, DASH[i])
+      else if (BLITZ[i]) doubleTap(true, BLITZ[i])
     })
     Object.keys(prev).forEach((k) => { if (!down.has(+k)) delete prev[k] })
     down.forEach((i) => { prev[i] = true })
